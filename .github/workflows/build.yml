@@ -110,12 +110,17 @@ jobs:
           if [ "${{ inputs.variant }}" = "ofox" ]; then D=$HOME/fox_12.1; else D=$HOME/rec; fi
           cd $D
           git clone --depth 1 -b "${{ inputs.tree_branch }}" https://github.com/${{ inputs.tree_repo }} device/xiaomi/ares
-          # Normalize the prebuilt kernel filename to "kernel" before bootimage packaging.
+          # Decompress Image.gz into image, then rename the raw kernel image to kernel.
           test -s device/xiaomi/ares/prebuilt/Image.gz
-          mv device/xiaomi/ares/prebuilt/Image.gz device/xiaomi/ares/prebuilt/kernel
+          gzip -t device/xiaomi/ares/prebuilt/Image.gz
+          gzip -dc device/xiaomi/ares/prebuilt/Image.gz > device/xiaomi/ares/prebuilt/image
+          test -s device/xiaomi/ares/prebuilt/image
+          file device/xiaomi/ares/prebuilt/image
+          mv device/xiaomi/ares/prebuilt/image device/xiaomi/ares/prebuilt/kernel
           sed -i 's#^TARGET_PREBUILT_KERNEL := .*#TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/prebuilt/kernel#; s#^BOARD_KERNEL_IMAGE_NAME := .*#BOARD_KERNEL_IMAGE_NAME := kernel#' device/xiaomi/ares/BoardConfig.mk
           grep -nE 'TARGET_PREBUILT_KERNEL|BOARD_KERNEL_IMAGE_NAME' device/xiaomi/ares/BoardConfig.mk
           test -s device/xiaomi/ares/prebuilt/kernel
+          ! gzip -t device/xiaomi/ares/prebuilt/kernel
           file device/xiaomi/ares/prebuilt/kernel
           ls device/xiaomi/ares | head -30
           grep -E "RECOVERY_AS_BOOT|BOOTIMAGE_PARTITION_SIZE|PREBUILT_KERNEL|VIRTUAL_AB|SUPER_PARTITION_SIZE" device/xiaomi/ares/BoardConfig.mk || true
