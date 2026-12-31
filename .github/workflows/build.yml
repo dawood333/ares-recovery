@@ -389,52 +389,35 @@ jobs:
           ls -lh out/target/product/ares/ 2>/dev/null | head -20
           df -h /
 
-      - name: 产物体检（boot 布局 / ramdisk 压缩格式 —— 起不来全靠这个定位）
-        if: always()
+      - name: Validate boot image and recovery ramdisk (header v2 / gzip / CPIO)
+        if: success()
         run: |
-          set -x
+          set -euo pipefail
           if [ "${{ inputs.variant }}" = "ofox" ]; then D=$HOME/fox_12.1; else D=$HOME/rec; fi
-          cd $D || exit 0
-          OUT=$GITHUB_WORKSPACE/artifacts/boot_analysis.txt
-          python3 - "$D" > $OUT 2>&1 <<'PYEOF'
-          import glob, os, struct, sys, zlib
-          root = sys.argv[1]
-          def look(p):
-              b = open(p, 'rb').read()
-              print(f"== {os.path.relpath(p, root)}  {len(b):,} B  head={b[:8].hex()}")
-              if b[:8] != b'ANDROID!':
-                  print("   (不是 boot 镜像；前 16 字节:", b[:16].hex(), ")")
-                  return
-              page = struct.unpack_from('<I', b, 36)[0]
-              ks = struct.unpack_from('<I', b, 8)[0]
-              rs = struct.unpack_from('<I', b, 16)[0]
-              ss = struct.unpack_from('<I', b, 24)[0]
-              hdr = struct.unpack_from('<I', b, 40)[0]
-              dtbsz = struct.unpack_from('<I', b, 64)[0]
-              align = lambda v: ((v + page - 1) // page) * page
-              ce = page + align(ks) + align(rs) + (align(ss) if ss else 0)
-              print(f"   page={page} kernel={ks} ramdisk={rs} second={ss} hdr_ver={hdr} dtb_size@64={dtbsz}")
-              print(f"   content_end={ce}  文件尾部还多 {len(b)-ce:,} B")
-              k = b[page:page+ks]; r = b[page+align(ks):page+align(ks)+rs]
-              print("   kernel  magic:", k[:8].hex(), "(1f8b=gzip)")
-              print("   ramdisk magic:", r[:8].hex(), "(1f8b=gzip / 02214c18=lz4 / fd377a585a00=xz / 070701=裸cpio)")
-              if r[:2] == b'\x1f\x8b':
-                  d = zlib.decompressobj(16 + zlib.MAX_WBITS)
-                  try:
-                      out = d.decompress(r, 400 << 20)
-                      print(f"   ramdisk gzip -> {len(out):,} B eof={d.eof} TRAILER={'TRAILER!!!' in out}")
-                  except Exception as e:
-                      print("   ramdisk gzip 解压失败:", e)
-              tail = b[ce:ce+4096]
-              print("   tail(内容终点起) 头 16 字节:", tail[:16].hex(), "(d00dfeed=FDT / d7b7ab1e=DTBO)")
-              print()
-          for pat in ("out/target/product/ares/*.img", "out/target/product/ares/*.zip"):
-              for p in sorted(glob.glob(os.path.join(root, pat))):
-                  look(p)
+          P="$D/out/target/product/ares"
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          test -s "$P/boot.img"
+          python3 "$GITHUB_WORKSPACE/scripts/validate_boot_image.py" "$P/boot.img" \
+            --partition-size 134217728 --expected-dtb-size 291218 \
+            | tee "$GITHUB_WORKSPACE/artifacts/boot_analysis.txt"
+          if [ -s "$P/dtb.img" ]; then
+            python3 - "$P/dtb.img" <<'PYEOF' | tee -a "$GITHUB_WORKSPACE/artifacts/boot_analysis.txt"
+          import pathlib, struct, sys
+          p = pathlib.Path(sys.argv[1])
+          b = p.read_bytes()
+          if len(b) != 291218:
+              raise SystemExit(f"ERROR: dtb.img size {len(b)} != 291218")
+          if b[:4] != bytes.fromhex("d00dfeed"):
+              raise SystemExit(f"ERROR: invalid FDT magic: {b[:4].hex()}")
+          total = struct.unpack_from(">I", b, 4)[0]
+          if total < 40 or total > len(b):
+              raise SystemExit(f"ERROR: invalid FDT totalsize {total}")
+          print(f"standalone dtb.img: {len(b)} bytes, FDT totalsize={total} (PASS)")
           PYEOF
-          cat $OUT
-          echo "--- 额外：设备树预编内核/DTB ---"
-          md5sum device/xiaomi/ares/prebuilt/* 2>/dev/null | tee -a $OUT
+          else
+            echo "ERROR: dtb.img missing" | tee -a "$GITHUB_WORKSPACE/artifacts/boot_analysis.txt"
+            exit 1
+          fi
 
       - name: 符号一致性自检 + 收集构建出来的 recovery/库（橘子 run#26 的链接 bug 定位用）
         if: always()
