@@ -10,11 +10,11 @@ on:
       tree_repo:
         description: '设备树仓库'
         required: true
-        default: 'AYIKxD/recovery_device_xiaomi_ares'
+        default: 'dawood333/twrp_device_xiaomi_ares'
       tree_branch:
         description: '设备树分支'
         required: true
-        default: 'Twrp-HyperOS'
+        default: 'main'
       release_tag:
         description: 'Release 标签（留空=自动）'
         required: false
@@ -122,6 +122,16 @@ jobs:
           fi
           echo "--- 署名设置后 ---"
           grep -rn 'TW_DEVICE_VERSION' device/xiaomi/ares/ || true
+
+      - name: 打设备树自带的补丁（patches/*.patch）
+        run: |
+          set -ex
+          if [ "${{ inputs.variant }}" = "ofox" ]; then D=$HOME/fox_12.1; else D=$HOME/rec; fi
+          cd $D
+          for p in device/xiaomi/ares/patches/*.patch; do
+            [ -e "$p" ] || continue
+            patch -p1 --forward --fuzz=2 < "$p"
+          done
 
       - name: 橙狐模式：造 fox_ares 产品 + 构建开关
         if: ${{ inputs.variant == 'ofox' }}
