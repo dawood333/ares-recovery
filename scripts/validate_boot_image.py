@@ -39,7 +39,7 @@ def inspect_newc(data: bytes) -> tuple[int, int]:
     count = 0
     while pos < len(data):
         # cpio pads the archive to a 4-byte boundary; tolerate final zero fill.
-        if data[pos : pos + 6] == b"\\0" * 6:
+        if data[pos : pos + 6] == b"\0" * 6:
             if any(data[pos:]):
                 raise ValueError(f"non-zero data after CPIO padding at byte {pos}")
             break
