@@ -383,6 +383,7 @@ jobs:
             exit 1
           fi
           set -e
+          set -o pipefail
           mka adbd bootimage -j4 2>&1 | tail -60
           echo "=== out 目录 ==="
           find out/target/product/ares -maxdepth 1 -name '*.img' -o -maxdepth 1 -name '*.zip' 2>/dev/null | head
@@ -397,16 +398,18 @@ jobs:
           P="$D/out/target/product/ares"
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
           test -s "$P/boot.img"
+          EXPECTED_DTB_SIZE=$(stat -c%s "$D/device/xiaomi/ares/prebuilt/dtb.img")
           python3 "$GITHUB_WORKSPACE/scripts/validate_boot_image.py" "$P/boot.img" \
-            --partition-size 134217728 --expected-dtb-size 291218 \
+            --partition-size 134217728 --expected-dtb-size "$EXPECTED_DTB_SIZE" \
             | tee "$GITHUB_WORKSPACE/artifacts/boot_analysis.txt"
           if [ -s "$P/dtb.img" ]; then
-            python3 - "$P/dtb.img" <<'PYEOF' | tee -a "$GITHUB_WORKSPACE/artifacts/boot_analysis.txt"
+            python3 - "$P/dtb.img" "$EXPECTED_DTB_SIZE" <<'PYEOF' | tee -a "$GITHUB_WORKSPACE/artifacts/boot_analysis.txt"
           import pathlib, struct, sys
           p = pathlib.Path(sys.argv[1])
+          expected = int(sys.argv[2])
           b = p.read_bytes()
-          if len(b) != 291218:
-              raise SystemExit(f"ERROR: dtb.img size {len(b)} != 291218")
+          if len(b) != expected:
+              raise SystemExit(f"ERROR: dtb.img size {len(b)} != prebuilt DTB size {expected}")
           if b[:4] != bytes.fromhex("d00dfeed"):
               raise SystemExit(f"ERROR: invalid FDT magic: {b[:4].hex()}")
           total = struct.unpack_from(">I", b, 4)[0]
