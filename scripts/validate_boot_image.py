@@ -125,7 +125,7 @@ def main() -> int:
     if kernel.startswith(b"\x1f\x8b"):
         kernel_format = "gzip"
         gzip.decompress(kernel)  # verify the complete gzip stream
-    elif len(kernel) >= 64 and kernel[0x38:0x3C] == bytes.fromhex("414RM64"):
+    elif len(kernel) >= 64 and kernel[0x38:0x3C] == bytes.fromhex("41524d64"):
         kernel_format = "raw ARM64 Image"
     else:
         raise ValueError(
