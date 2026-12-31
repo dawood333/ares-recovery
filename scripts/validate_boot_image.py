@@ -119,8 +119,19 @@ def main() -> int:
 
     kernel = raw[kernel_off : kernel_off + values["kernel_size"]]
     ramdisk = raw[ramdisk_off : ramdisk_off + values["ramdisk_size"]]
-    if not kernel.startswith(b"\x1f\x8b"):
-        raise ValueError("kernel payload is not gzip-compressed")
+    # The build workflow expands prebuilt Image.gz into a raw ARM64 Image
+    # before packaging. Accept that raw image; also tolerate a gzip kernel
+    # for trees that intentionally keep the compressed payload.
+    if kernel.startswith(b"\x1f\x8b"):
+        kernel_format = "gzip"
+        gzip.decompress(kernel)  # verify the complete gzip stream
+    elif len(kernel) >= 64 and kernel[0x38:0x3C] == bytes.fromhex("414RM64"):
+        kernel_format = "raw ARM64 Image"
+    else:
+        raise ValueError(
+            "kernel payload is neither gzip nor a valid ARM64 Image "
+            "(missing ARM64 magic at offset 0x38)"
+        )
     if not ramdisk.startswith(b"\x1f\x8b"):
         raise ValueError("ramdisk payload is not gzip-compressed")
 
@@ -132,7 +143,7 @@ def main() -> int:
     print(f"image: {image}")
     print(f"file_size: {len(raw)} / partition_size: {args.partition_size}")
     print(f"header: v2, page_size={page}, header_size={values['header_size']}")
-    print(f"kernel: offset={kernel_off}, size={values['kernel_size']} (gzip)")
+    print(f"kernel: offset={kernel_off}, size={values['kernel_size']} ({kernel_format})")
     print(
         f"ramdisk: offset={ramdisk_off}, compressed={values['ramdisk_size']}, "
         f"uncompressed={len(unpacked)} (gzip)"
