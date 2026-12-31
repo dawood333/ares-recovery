@@ -31,12 +31,15 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository scripts and workflow sources
+        uses: actions/checkout@v4
+
     env:
       ALLOW_MISSING_DEPENDENCIES: 'true'
       LC_ALL: C
       CCACHE_DIR: /home/runner/.ccache
       CCACHE_MAXSIZE: 8G
-    steps:
       - name: 环境与磁盘（不腾空间：runner 本身有 87G+ 可用）
         run: |
           set -x
